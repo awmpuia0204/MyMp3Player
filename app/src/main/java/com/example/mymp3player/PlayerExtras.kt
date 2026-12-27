@@ -1,7 +1,6 @@
 package com.example.mymp3player
 
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -65,6 +64,7 @@ fun ExpandedNowPlayingSheet(
     onToggleFavorite: () -> Unit,
     onCycleSpeed: () -> Unit
 ) {
+    val palette = LocalGlassPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var dragging by remember { mutableStateOf(false) }
     var dragFrac by remember { mutableFloatStateOf(0f) }
@@ -75,8 +75,8 @@ fun ExpandedNowPlayingSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF0B1022),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(0.35f)) }
+        containerColor = palette.sheetBg,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = palette.textSecondary.copy(0.4f)) }
     ) {
         Column(
             modifier = Modifier
@@ -85,147 +85,57 @@ fun ExpandedNowPlayingSheet(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Big Liquid Glass Cover Art Card
-            LiquidGlassBox(
-                modifier = Modifier.size(230.dp),
-                shape = RoundedCornerShape(32.dp),
-                alpha = 0.14f
-            ) {
+            LiquidGlassBox(modifier = Modifier.size(220.dp), shape = RoundedCornerShape(32.dp), alpha = 0.14f) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote,
-                        contentDescription = null,
-                        tint = Color(0xFF67E8F9),
-                        modifier = Modifier.size(96.dp)
-                    )
+                    Icon(Icons.Default.MusicNote, null, tint = palette.accent, modifier = Modifier.size(90.dp))
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
-
-            Text(
-                text = song.title,
-                color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
+            Spacer(Modifier.height(22.dp))
+            Text(song.title, color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = "${song.artist} · ${formatSize(song.sizeBytes)}",
-                color = Color.White.copy(0.65f),
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text("${song.artist} ·${formatSize(song.sizeBytes)}", color = palette.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
             Spacer(Modifier.height(16.dp))
-
-            // Favorite & Speed Pills
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LiquidGlassBox(
-                    modifier = Modifier.clickable(onClick = onToggleFavorite),
-                    shape = RoundedCornerShape(50),
-                    alpha = if (isFavorite) 0.22f else 0.08f
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = "Favorite",
-                            tint = if (isFavorite) Color(0xFFFF6B8A) else Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = if (isFavorite) "Starred" else "Star",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                LiquidGlassBox(shape = RoundedCornerShape(50), alpha = if (isFavorite) 0.22f else 0.08f, onClick = onToggleFavorite) {
+                    Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (isFavorite) Color(0xFFFF6B8A) else palette.textPrimary, modifier = Modifier.size(18.dp))
+                        Text(if (isFavorite) "Liked" else "Like", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
                 }
-
-                LiquidGlassBox(
-                    modifier = Modifier.clickable(onClick = onCycleSpeed),
-                    shape = RoundedCornerShape(50),
-                    alpha = if (playbackSpeed != 1.0f) 0.22f else 0.08f
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Speed,
-                            contentDescription = "Playback Speed",
-                            tint = if (playbackSpeed != 1.0f) Color(0xFF67E8F9) else Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = formatSpeed(playbackSpeed),
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                LiquidGlassBox(shape = RoundedCornerShape(50), alpha = if (playbackSpeed != 1.0f) 0.22f else 0.08f, onClick = onCycleSpeed) {
+                    Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Speed, "Speed", tint = if (playbackSpeed != 1.0f) palette.accent else palette.textPrimary, modifier = Modifier.size(18.dp))
+                        Text(formatSpeed(playbackSpeed), color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
-
-            // Slider
+            Spacer(Modifier.height(16.dp))
             Slider(
                 value = value,
                 onValueChange = { dragging = true; dragFrac = it },
                 onValueChangeFinished = { onSeek((dragFrac * durationMs).toLong()); dragging = false },
                 colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color.White.copy(0.9f),
-                    inactiveTrackColor = Color.White.copy(0.22f)
+                    thumbColor = palette.textPrimary,
+                    activeTrackColor = palette.accent,
+                    inactiveTrackColor = palette.textSecondary.copy(0.25f)
                 )
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatTime(shownPos), color = Color.White.copy(0.7f), fontSize = 12.sp)
-                Text("-${formatTime(remainingMs)}", color = Color.White.copy(0.7f), fontSize = 12.sp)
+                Text(formatTime(shownPos), color = palette.textSecondary, fontSize = 12.sp)
+                Text("-${formatTime(remainingMs)}", color = palette.textSecondary, fontSize = 12.sp)
             }
 
             Spacer(Modifier.height(14.dp))
-
-            // Big Controls
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 LiquidGlassIconButton(Icons.Default.Shuffle, "Shuffle", onShuffle, size = 44.dp, iconSize = 20.dp, highlighted = shuffleOn)
                 LiquidGlassIconButton(Icons.Default.SkipPrevious, "Previous", onPrev, size = 52.dp, iconSize = 26.dp)
-                LiquidGlassIconButton(
-                    if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    "Play/Pause",
-                    onPlayPause,
-                    size = 68.dp,
-                    iconSize = 36.dp,
-                    highlighted = true
-                )
+                LiquidGlassIconButton(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play/Pause", onPlayPause, size = 68.dp, iconSize = 36.dp, highlighted = true)
                 LiquidGlassIconButton(Icons.Default.SkipNext, "Next", onNext, size = 52.dp, iconSize = 26.dp)
-                LiquidGlassIconButton(
-                    if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                    "Repeat",
-                    onRepeat,
-                    size = 44.dp,
-                    iconSize = 20.dp,
-                    highlighted = repeatMode != Player.REPEAT_MODE_OFF
-                )
+                LiquidGlassIconButton(if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat, "Repeat", onRepeat, size = 44.dp, iconSize = 20.dp, highlighted = repeatMode != Player.REPEAT_MODE_OFF)
             }
-
             Spacer(Modifier.height(24.dp))
         }
     }
