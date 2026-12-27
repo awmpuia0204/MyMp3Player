@@ -204,7 +204,7 @@ fun PlaylistCoverArt(
             modifier = Modifier
                 .size(size)
                 .clip(shape)
-                .background(Brush.linearGradient(listOf(Color(0xFF4F46E5), Color(0xFF7C3AED), Color(0xFF38BDF8)))),
+                .background(Brush.linearGradient(listOf(Color(0xFFBE123C), Color(0xFFE11D48), Color(0xFFFF6B8A)))),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Default.Favorite, null, tint = Color.White, modifier = Modifier.size(size * 0.45f))
