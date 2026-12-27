@@ -1,7 +1,5 @@
 package com.example.mymp3player
 
-import android.app.PendingIntent
-import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
@@ -13,28 +11,17 @@ class MusicService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
 
         val player = ExoPlayer.Builder(this)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .setUsage(C.USAGE_MEDIA)
-                    .build(),
-                true
-            )
-            .setHandleAudioBecomingNoisy(true)
+            .setAudioAttributes(audioAttributes, true) // Auto-pause on calls & other apps
+            .setHandleAudioBecomingNoisy(true)         // Auto-pause when earbuds disconnect
             .build()
 
-        val openAppIntent = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
-        mediaSession = MediaSession.Builder(this, player)
-            .setSessionActivity(openAppIntent)
-            .build()
+        mediaSession = MediaSession.Builder(this, player).build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
@@ -45,8 +32,8 @@ class MusicService : MediaSessionService() {
         mediaSession?.run {
             player.release()
             release()
+            mediaSession = null
         }
-        mediaSession = null
         super.onDestroy()
     }
 }
