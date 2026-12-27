@@ -5,9 +5,11 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -119,26 +121,29 @@ fun LiquidGlassBackground(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LiquidGlassBox(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(24.dp),
     alpha: Float = 0.10f,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val palette = LocalGlassPalette.current
     val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val interactive = onClick != null || onLongClick != null
 
     val scale by animateFloatAsState(
-        targetValue = if (pressed && onClick != null) 0.965f else 1f,
+        targetValue = if (pressed && interactive) 0.965f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "glassScale"
     )
     val flare by animateFloatAsState(
-        targetValue = if (pressed && onClick != null) 1f else 0f,
+        targetValue = if (pressed && interactive) 1f else 0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "glassFlare"
     )
@@ -153,11 +158,23 @@ fun LiquidGlassBox(
         )
     )
 
-    val clickMod = if (onClick != null) {
-        Modifier.clickable(interactionSource = interactionSource, indication = null) {
-            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            onClick()
-        }
+    val clickMod = if (interactive) {
+        Modifier.combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = {
+                if (onClick != null) {
+                    view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    onClick()
+                }
+            },
+            onLongClick = if (onLongClick != null) {
+                {
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    onLongClick()
+                }
+            } else null
+        )
     } else Modifier
 
     Box(
@@ -168,7 +185,7 @@ fun LiquidGlassBox(
             }
             .clip(shape)
             .background(Brush.verticalGradient(listOf(surfaceTop, surfaceBottom)))
-            .border(width = if (pressed && onClick != null) 1.4.dp else 1.dp, brush = rimBrush, shape = shape)
+            .border(width = if (pressed && interactive) 1.4.dp else 1.dp, brush = rimBrush, shape = shape)
             .then(clickMod),
         content = content
     )
