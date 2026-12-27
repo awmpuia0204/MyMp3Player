@@ -64,26 +64,28 @@ data class GlassPalette(
     val borderBottom: Color
 )
 
+// Pure monochrome Dark palette — zero blue, zero purple
 private val DarkGlassPalette = GlassPalette(
     isDark = true,
-    textPrimary = Color.White,
-    textSecondary = Color.White.copy(alpha = 0.68f),
-    accent = Color(0xFF67E8F9),
-    sheetBg = Color(0xFF0A0F24),
-    glassBase = Color.White,
-    borderTop = Color.White.copy(alpha = 0.56f),
-    borderBottom = Color.White.copy(alpha = 0.14f)
+    textPrimary = Color(0xFFFFFFFF),
+    textSecondary = Color(0xFFB0B0B0),
+    accent = Color(0xFFFFFFFF),
+    sheetBg = Color(0xFF0E0E0E),
+    glassBase = Color(0xFFFFFFFF),
+    borderTop = Color(0xFFFFFFFF).copy(alpha = 0.62f),
+    borderBottom = Color(0xFFFFFFFF).copy(alpha = 0.14f)
 )
 
+// Pure monochrome Light palette — zero blue, zero purple
 private val LightGlassPalette = GlassPalette(
     isDark = false,
-    textPrimary = Color(0xFF0F172A),
-    textSecondary = Color(0xFF334155).copy(alpha = 0.76f),
-    accent = Color(0xFF0284C7),
-    sheetBg = Color(0xFFECF3FC),
-    glassBase = Color.White,
-    borderTop = Color.White.copy(alpha = 0.96f),
-    borderBottom = Color(0xFF64748B).copy(alpha = 0.28f)
+    textPrimary = Color(0xFF0A0A0A),
+    textSecondary = Color(0xFF525252),
+    accent = Color(0xFF000000),
+    sheetBg = Color(0xFFF5F5F5),
+    glassBase = Color(0xFFFFFFFF),
+    borderTop = Color(0xFFFFFFFF).copy(alpha = 0.96f),
+    borderBottom = Color(0xFF000000).copy(alpha = 0.18f)
 )
 
 val LocalGlassPalette = staticCompositionLocalOf { DarkGlassPalette }
@@ -91,9 +93,9 @@ val LocalGlassPalette = staticCompositionLocalOf { DarkGlassPalette }
 @Composable
 fun AuroraCanvas(isDark: Boolean, modifier: Modifier = Modifier) {
     val baseBrush = if (isDark) {
-        Brush.verticalGradient(listOf(Color(0xFF050814), Color(0xFF0A1026), Color(0xFF060B1A)))
+        Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF0A0A0A), Color(0xFF020202)))
     } else {
-        Brush.verticalGradient(listOf(Color(0xFFEEF4FF), Color(0xFFF3F7FE), Color(0xFFE3EEFC)))
+        Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF4F4F4), Color(0xFFEAEAEA)))
     }
     Box(modifier = modifier.fillMaxSize().background(baseBrush)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -107,15 +109,17 @@ fun AuroraCanvas(isDark: Boolean, modifier: Modifier = Modifier) {
                 )
             }
             if (isDark) {
-                orb(Offset(w * 0.15f, h * 0.14f), w * 0.85f, Color(0xFF06B6D4).copy(alpha = 0.34f))
-                orb(Offset(w * 0.88f, h * 0.28f), w * 0.90f, Color(0xFF7C3AED).copy(alpha = 0.38f))
-                orb(Offset(w * 0.18f, h * 0.72f), w * 0.82f, Color(0xFFEC4899).copy(alpha = 0.26f))
-                orb(Offset(w * 0.84f, h * 0.86f), w * 0.88f, Color(0xFF0EA5E9).copy(alpha = 0.32f))
+                // Soft silver-smoke studio highlights so glass refracts cleanly on black
+                orb(Offset(w * 0.16f, h * 0.14f), w * 0.85f, Color(0xFFFFFFFF).copy(alpha = 0.13f))
+                orb(Offset(w * 0.88f, h * 0.30f), w * 0.90f, Color(0xFFCCCCCC).copy(alpha = 0.10f))
+                orb(Offset(w * 0.18f, h * 0.72f), w * 0.82f, Color(0xFFA3A3A3).copy(alpha = 0.09f))
+                orb(Offset(w * 0.84f, h * 0.88f), w * 0.88f, Color(0xFFE5E5E5).copy(alpha = 0.11f))
             } else {
-                orb(Offset(w * 0.15f, h * 0.14f), w * 0.85f, Color(0xFF38BDF8).copy(alpha = 0.36f))
-                orb(Offset(w * 0.88f, h * 0.28f), w * 0.90f, Color(0xFFA78BFA).copy(alpha = 0.32f))
-                orb(Offset(w * 0.18f, h * 0.72f), w * 0.82f, Color(0xFFF472B6).copy(alpha = 0.22f))
-                orb(Offset(w * 0.84f, h * 0.86f), w * 0.88f, Color(0xFF2DD4BF).copy(alpha = 0.28f))
+                // Soft neutral grey depth so glass refracts cleanly on white
+                orb(Offset(w * 0.16f, h * 0.14f), w * 0.85f, Color(0xFFCFCFCF).copy(alpha = 0.42f))
+                orb(Offset(w * 0.88f, h * 0.30f), w * 0.90f, Color(0xFFBFBFBF).copy(alpha = 0.34f))
+                orb(Offset(w * 0.18f, h * 0.72f), w * 0.82f, Color(0xFFD6D6D6).copy(alpha = 0.40f))
+                orb(Offset(w * 0.84f, h * 0.88f), w * 0.88f, Color(0xFFC2C2C2).copy(alpha = 0.36f))
             }
         }
     }
@@ -197,19 +201,19 @@ fun LiquidGlassBox(
         label = "glassFlare"
     )
 
-    val base = if (palette.isDark) alpha else (alpha * 2.1f + 0.34f).coerceAtMost(0.76f)
+    val base = if (palette.isDark) alpha else (alpha * 2.0f + 0.42f).coerceAtMost(0.84f)
     val fillBrush = Brush.linearGradient(
         listOf(
-            palette.glassBase.copy(alpha = (base + 0.14f + flare * 0.22f).coerceAtMost(0.92f)),
-            palette.glassBase.copy(alpha = (base * 0.65f + flare * 0.12f).coerceAtMost(0.78f)),
-            palette.glassBase.copy(alpha = (base + 0.06f + flare * 0.16f).coerceAtMost(0.84f))
+            palette.glassBase.copy(alpha = (base + 0.12f + flare * 0.22f).coerceAtMost(0.94f)),
+            palette.glassBase.copy(alpha = (base * 0.58f + flare * 0.12f).coerceAtMost(0.80f)),
+            palette.glassBase.copy(alpha = (base + 0.05f + flare * 0.16f).coerceAtMost(0.86f))
         )
     )
     val rimBrush = Brush.linearGradient(
         listOf(
-            palette.borderTop.copy(alpha = (palette.borderTop.alpha + flare * 0.38f).coerceAtMost(1f)),
-            Color.White.copy(alpha = if (palette.isDark) 0.06f else 0.25f),
-            palette.borderBottom.copy(alpha = (palette.borderBottom.alpha + flare * 0.28f).coerceAtMost(0.85f))
+            palette.borderTop.copy(alpha = (palette.borderTop.alpha + flare * 0.36f).coerceAtMost(1f)),
+            palette.glassBase.copy(alpha = if (palette.isDark) 0.08f else 0.30f),
+            palette.borderBottom.copy(alpha = (palette.borderBottom.alpha + flare * 0.26f).coerceAtMost(0.85f))
         )
     )
 
@@ -260,15 +264,15 @@ fun LiquidGlassIconButton(
     )
 
     val base = when {
-        highlighted && palette.isDark -> 0.26f
-        highlighted -> 0.72f
+        highlighted && palette.isDark -> 0.28f
+        highlighted -> 0.78f
         palette.isDark -> 0.12f
-        else -> 0.48f
+        else -> 0.50f
     }
     val fillBrush = Brush.linearGradient(
         listOf(
-            palette.glassBase.copy(alpha = (base + 0.18f + flare * 0.28f).coerceAtMost(0.95f)),
-            palette.glassBase.copy(alpha = (base * 0.7f + flare * 0.18f).coerceAtMost(0.86f))
+            palette.glassBase.copy(alpha = (base + 0.16f + flare * 0.28f).coerceAtMost(0.95f)),
+            palette.glassBase.copy(alpha = (base * 0.65f + flare * 0.18f).coerceAtMost(0.86f))
         )
     )
     val rimBrush = Brush.linearGradient(
@@ -294,7 +298,7 @@ fun LiquidGlassIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (highlighted) palette.accent else palette.textPrimary,
+            tint = if (highlighted) palette.accent else palette.textPrimary.copy(alpha = 0.82f),
             modifier = Modifier.size(iconSize)
         )
     }
