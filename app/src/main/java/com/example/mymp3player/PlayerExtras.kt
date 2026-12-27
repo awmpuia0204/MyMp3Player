@@ -40,6 +40,16 @@ fun toggleFavorite(context: Context, current: Set<Long>, songId: Long): Set<Long
     return updated
 }
 
+fun pruneDeletedFavorites(context: Context, current: Set<Long>, deletedIds: Set<Long>): Set<Long> {
+    if (deletedIds.isEmpty()) return current
+    val updated = current - deletedIds
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putStringSet(KEY_FAVORITES, updated.map { it.toString() }.toSet())
+        .apply()
+    return updated
+}
+
 fun formatSpeed(speed: Float): String {
     return if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
 }
@@ -49,10 +59,12 @@ fun formatSpeed(speed: Float): String {
 fun SongActionsSheet(
     song: LocalSong,
     onDismiss: () -> Unit,
+    onSelectMultiple: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onShare: () -> Unit,
     onRename: () -> Unit,
-    onShowInfo: () -> Unit
+    onShowInfo: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val palette = LocalGlassPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -68,7 +80,7 @@ fun SongActionsSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -102,10 +114,12 @@ fun SongActionsSheet(
             }
 
             Spacer(Modifier.height(2.dp))
+            ActionSheetRow(Icons.Default.CheckCircle, "Select Multiple", onSelectMultiple)
             ActionSheetRow(Icons.Default.PlaylistAdd, "Add to Playlist", onAddToPlaylist)
             ActionSheetRow(Icons.Default.Share, "Share Audio", onShare)
             ActionSheetRow(Icons.Default.Edit, "Rename File", onRename)
             ActionSheetRow(Icons.Default.Info, "File Info", onShowInfo)
+            ActionSheetRow(Icons.Default.Delete, "Delete File", onDelete, tint = Color(0xFFFF6B8A))
             Spacer(Modifier.height(10.dp))
         }
     }
@@ -115,9 +129,11 @@ fun SongActionsSheet(
 private fun ActionSheetRow(
     icon: ImageVector,
     label: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    tint: Color? = null
 ) {
     val palette = LocalGlassPalette.current
+    val resolvedTint = tint ?: palette.accent
     LiquidGlassBox(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -127,14 +143,14 @@ private fun ActionSheetRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, null, tint = palette.accent, modifier = Modifier.size(22.dp))
+            Icon(icon, null, tint = resolvedTint, modifier = Modifier.size(21.dp))
             Spacer(Modifier.width(14.dp))
             Text(
                 label,
-                color = palette.textPrimary,
+                color = tint ?: palette.textPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium
             )
