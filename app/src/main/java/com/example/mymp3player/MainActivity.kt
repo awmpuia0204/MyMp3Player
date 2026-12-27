@@ -14,20 +14,25 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -49,63 +54,40 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            val context = LocalContext.current
-            val colors = if (isSystemInDarkTheme()) {
-                dynamicDarkColorScheme(context)
-            } else {
-                dynamicLightColorScheme(context)
-            }
-            MaterialTheme(colorScheme = colors) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    Mp3PlayerScreen()
-                }
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                Mp3PlayerScreen()
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Mp3PlayerScreen() {
     val context = LocalContext.current
-
-    val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val audioPerm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
     } else {
         Manifest.permission.READ_EXTERNAL_STORAGE
     }
-
-    val permissionsToRequest = remember {
+    val reqPerms = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            arrayOf(
-                Manifest.permission.READ_MEDIA_AUDIO,
-                Manifest.permission.POST_NOTIFICATIONS
-            )
-        } else {
-            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-        }
+            arrayOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+        } else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
 
-    var hasPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, audioPermission) ==
-                PackageManager.PERMISSION_GRANTED
-        )
+    var hasPerm by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, audioPerm) == PackageManager.PERMISSION_GRANTED)
     }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
+    val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        hasPermission = results[audioPermission] == true
-    }
+    ) { hasPerm = it[audioPerm] == true }
 
     var songs by remember { mutableStateOf<List<LocalSong>>(emptyList()) }
-    var searchText by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
     var controller by remember { mutableStateOf<MediaController?>(null) }
-
-    var currentSongId by remember { mutableStateOf<Long?>(null) }
+    var currentId by remember { mutableStateOf<Long?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
-    var shuffleEnabled by remember { mutableStateOf(false) }
+    var shuffleOn by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
@@ -113,69 +95,49 @@ fun Mp3PlayerScreen() {
     DisposableEffect(context) {
         val token = SessionToken(context, ComponentName(context, MusicService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
-        var playerListener: Player.Listener? = null
-
+        var listener: Player.Listener? = null
         future.addListener({
             val mc = future.get()
             controller = mc
             isPlaying = mc.isPlaying
-            shuffleEnabled = mc.shuffleModeEnabled
+            shuffleOn = mc.shuffleModeEnabled
             repeatMode = mc.repeatMode
-            currentSongId = mc.currentMediaItem?.mediaId?.toLongOrNull()
+            currentId = mc.currentMediaItem?.mediaId?.toLongOrNull()
             durationMs = mc.duration.coerceAtLeast(0L)
             positionMs = mc.currentPosition.coerceAtLeast(0L)
-
-            playerListener = object : Player.Listener {
-                override fun onIsPlayingChanged(playing: Boolean) {
-                    isPlaying = playing
-                }
-
-                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    currentSongId = mediaItem?.mediaId?.toLongOrNull()
+            listener = object : Player.Listener {
+                override fun onIsPlayingChanged(p: Boolean) { isPlaying = p }
+                override fun onShuffleModeEnabledChanged(s: Boolean) { shuffleOn = s }
+                override fun onRepeatModeChanged(m: Int) { repeatMode = m }
+                override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                    currentId = item?.mediaId?.toLongOrNull()
                     durationMs = mc.duration.coerceAtLeast(0L)
                     positionMs = 0L
                 }
-
-                override fun onShuffleModeEnabledChanged(enabled: Boolean) {
-                    shuffleEnabled = enabled
-                }
-
-                override fun onRepeatModeChanged(mode: Int) {
-                    repeatMode = mode
-                }
-
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_READY) {
-                        durationMs = mc.duration.coerceAtLeast(0L)
-                    }
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_READY) durationMs = mc.duration.coerceAtLeast(0L)
                 }
             }
-            mc.addListener(playerListener!!)
+            mc.addListener(listener!!)
         }, ContextCompat.getMainExecutor(context))
-
         onDispose {
-            playerListener?.let { controller?.removeListener(it) }
+            listener?.let { controller?.removeListener(it) }
             MediaController.releaseFuture(future)
         }
     }
 
-    fun scanSongs(resetQueue: Boolean = false) {
+    fun scan(reset: Boolean = false) {
         val found = scanDeviceMusic(context)
         songs = found
         controller?.let { mc ->
-            if ((mc.mediaItemCount == 0 || resetQueue) && found.isNotEmpty()) {
+            if ((mc.mediaItemCount == 0 || reset) && found.isNotEmpty()) {
                 mc.setMediaItems(found.map { it.toMediaItem() })
                 mc.prepare()
             }
         }
     }
 
-    LaunchedEffect(hasPermission, controller) {
-        if (hasPermission) {
-            scanSongs(resetQueue = false)
-        }
-    }
-
+    LaunchedEffect(hasPerm, controller) { if (hasPerm) scan(false) }
     LaunchedEffect(isPlaying, controller) {
         while (isPlaying) {
             positionMs = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
@@ -183,165 +145,153 @@ fun Mp3PlayerScreen() {
         }
     }
 
-    val filteredSongs = remember(songs, searchText) {
-        if (searchText.isBlank()) songs
-        else songs.filter {
-            it.title.contains(searchText, ignoreCase = true) ||
-                it.artist.contains(searchText, ignoreCase = true)
-        }
+    val visibleSongs = remember(songs, search) {
+        if (search.isBlank()) songs
+        else songs.filter { it.title.contains(search, true) || it.artist.contains(search, true) }
     }
+    val activeSong = songs.firstOrNull { it.id == currentId }
 
-    val activeSong = songs.firstOrNull { it.id == currentSongId }
+    LiquidGlassBackground {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            // Top bar
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("MP3 Player", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    if (hasPerm) {
+                        Text("${songs.size} local files", color = Color.White.copy(0.6f), fontSize = 12.sp)
+                    }
+                }
+                if (hasPerm) {
+                    LiquidGlassIconButton(
+                        icon = Icons.Default.Refresh,
+                        contentDescription = "Rescan",
+                        onClick = { scan(reset = !isPlaying) },
+                        size = 40.dp
+                    )
+                }
+            }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("MP3 Player")
-                        if (hasPermission) {
-                            Text(
-                                text = "${songs.size} local files",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+            if (!hasPerm) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    LiquidGlassBox(
+                        modifier = Modifier.clickable { permLauncher.launch(reqPerms) }.padding(horizontal = 24.dp, vertical = 14.dp),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text("Allow Audio Access", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            } else {
+                // Floating Liquid Glass Search Pill
+                LiquidGlassBox(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(50),
+                    alpha = 0.09f
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Search, null, tint = Color.White.copy(0.65f), modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (search.isEmpty()) {
+                                Text("Search songs or artists...", color = Color.White.copy(0.5f), fontSize = 15.sp)
+                            }
+                            BasicTextField(
+                                value = search,
+                                onValueChange = { search = it },
+                                singleLine = true,
+                                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                                cursorBrush = SolidColor(Color.White),
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
-                },
-                actions = {
-                    if (hasPermission) {
-                        IconButton(onClick = { scanSongs(resetQueue = !isPlaying) }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Rescan songs")
-                        }
-                    }
                 }
-            )
-        },
-        bottomBar = {
-            if (activeSong != null && controller != null) {
-                ClassicPlayerBar(
-                    song = activeSong,
-                    isPlaying = isPlaying,
-                    shuffleOn = shuffleEnabled,
-                    repeatMode = repeatMode,
-                    positionMs = positionMs,
-                    durationMs = durationMs,
-                    onSeek = { targetMs ->
-                        positionMs = targetMs
-                        controller?.seekTo(targetMs)
-                    },
-                    onPlayPause = {
-                        controller?.let { mc ->
-                            if (mc.isPlaying) mc.pause() else mc.play()
-                        }
-                    },
-                    onPrevious = { controller?.seekToPrevious() },
-                    onNext = { controller?.seekToNext() },
-                    onToggleShuffle = {
-                        controller?.let { mc ->
-                            mc.shuffleModeEnabled = !mc.shuffleModeEnabled
-                        }
-                    },
-                    onCycleRepeat = {
-                        controller?.let { mc ->
-                            mc.repeatMode = when (mc.repeatMode) {
-                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                                else -> Player.REPEAT_MODE_OFF
-                            }
-                        }
-                    }
-                )
-            }
-        }
-    ) { padding ->
-        if (!hasPermission) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text("Allow access to your phone's audio files to play local music.")
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(onClick = { permissionLauncher.launch(permissionsToRequest) }) {
-                    Text("Allow Audio Access")
-                }
-            }
-        } else if (songs.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("No local music files found on this phone.")
-            }
-        } else {
-            Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-                OutlinedTextField(
-                    value = searchText,
-                    onValueChange = { searchText = it },
-                    placeholder = { Text("Search songs or artists...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                )
 
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(filteredSongs, key = { it.id }) { song ->
-                        val isCurrent = song.id == currentSongId
-                        ListItem(
-                            leadingContent = {
-                                Icon(
-                                    imageVector = Icons.Default.MusicNote,
-                                    contentDescription = null,
-                                    tint = if (isCurrent) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            headlineContent = {
-                                Text(
-                                    text = song.title,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isCurrent) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = song.artist,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            trailingContent = {
-                                Text(
-                                    text = formatTime(song.durationMs),
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            },
-                            modifier = Modifier.clickable {
-                                val indexInAllSongs = songs.indexOfFirst { it.id == song.id }
-                                if (indexInAllSongs >= 0) {
-                                    controller?.seekTo(indexInAllSongs, 0L)
+                Spacer(Modifier.height(8.dp))
+
+                // Song list
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(visibleSongs, key = { it.id }) { song ->
+                        val active = song.id == currentId
+                        LiquidGlassBox(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                val idx = songs.indexOfFirst { it.id == song.id }
+                                if (idx >= 0) {
+                                    controller?.seekTo(idx, 0L)
                                     controller?.play()
                                 }
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            alpha = if (active) 0.18f else 0.06f
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.MusicNote,
+                                    null,
+                                    tint = if (active) Color(0xFF67E8F9) else Color.White.copy(0.65f),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        song.title,
+                                        color = if (active) Color(0xFF67E8F9) else Color.White,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        song.artist,
+                                        color = Color.White.copy(0.6f),
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(formatTime(song.durationMs), color = Color.White.copy(0.6f), fontSize = 12.sp)
                             }
-                        )
-                        HorizontalDivider()
+                        }
                     }
+                }
+
+                // Floating Liquid Glass Bottom Player
+                if (activeSong != null && controller != null) {
+                    LiquidGlassPlayerBar(
+                        song = activeSong,
+                        isPlaying = isPlaying,
+                        shuffleOn = shuffleOn,
+                        repeatMode = repeatMode,
+                        positionMs = positionMs,
+                        durationMs = durationMs,
+                        onSeek = { positionMs = it; controller?.seekTo(it) },
+                        onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
+                        onPrev = { controller?.seekToPrevious() },
+                        onNext = { controller?.seekToNext() },
+                        onShuffle = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } },
+                        onRepeat = {
+                            controller?.let { mc ->
+                                mc.repeatMode = when (mc.repeatMode) {
+                                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                    else -> Player.REPEAT_MODE_OFF
+                                }
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -349,7 +299,7 @@ fun Mp3PlayerScreen() {
 }
 
 @Composable
-private fun ClassicPlayerBar(
+private fun LiquidGlassPlayerBar(
     song: LocalSong,
     isPlaying: Boolean,
     shuffleOn: Boolean,
@@ -358,51 +308,33 @@ private fun ClassicPlayerBar(
     durationMs: Long,
     onSeek: (Long) -> Unit,
     onPlayPause: () -> Unit,
-    onPrevious: () -> Unit,
+    onPrev: () -> Unit,
     onNext: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit
+    onShuffle: () -> Unit,
+    onRepeat: () -> Unit
 ) {
-    var isDragging by remember { mutableStateOf(false) }
-    var dragFraction by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragFrac by remember { mutableFloatStateOf(0f) }
+    val value = if (dragging) dragFrac else if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 
-    val sliderValue = if (isDragging) {
-        dragFraction
-    } else if (durationMs > 0L) {
-        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-
-    val displayedTimeMs = if (isDragging) (dragFraction * durationMs).toLong() else positionMs
-
-    Surface(tonalElevation = 8.dp, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-            Text(
-                text = song.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = song.artist,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+    LiquidGlassBox(
+        modifier = Modifier.fillMaxWidth().padding(14.dp),
+        shape = RoundedCornerShape(30.dp),
+        alpha = 0.14f
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Text(song.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.artist, color = Color.White.copy(0.65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
             Slider(
-                value = sliderValue,
-                onValueChange = {
-                    isDragging = true
-                    dragFraction = it
-                },
-                onValueChangeFinished = {
-                    onSeek((dragFraction * durationMs).toLong())
-                    isDragging = false
-                }
+                value = value,
+                onValueChange = { dragging = true; dragFrac = it },
+                onValueChangeFinished = { onSeek((dragFrac * durationMs).toLong()); dragging = false },
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color.White.copy(0.9f),
+                    inactiveTrackColor = Color.White.copy(0.22f)
+                )
             )
 
             Row(
@@ -410,111 +342,65 @@ private fun ClassicPlayerBar(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(formatTime(displayedTimeMs), style = MaterialTheme.typography.labelSmall)
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onToggleShuffle) {
-                        Icon(
-                            imageVector = Icons.Default.Shuffle,
-                            contentDescription = "Shuffle",
-                            tint = if (shuffleOn) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = onPrevious) {
-                        Icon(Icons.Default.SkipPrevious, contentDescription = "Previous")
-                    }
-                    FilledIconButton(onClick = onPlayPause) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play"
-                        )
-                    }
-                    IconButton(onClick = onNext) {
-                        Icon(Icons.Default.SkipNext, contentDescription = "Next")
-                    }
-                    IconButton(onClick = onCycleRepeat) {
-                        Icon(
-                            imageVector = if (repeatMode == Player.REPEAT_MODE_ONE) {
-                                Icons.Default.RepeatOne
-                            } else {
-                                Icons.Default.Repeat
-                            },
-                            contentDescription = "Repeat",
-                            tint = if (repeatMode != Player.REPEAT_MODE_OFF) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    }
+                Text(formatTime(if (dragging) (dragFrac * durationMs).toLong() else positionMs), color = Color.White.copy(0.7f), fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LiquidGlassIconButton(Icons.Default.Shuffle, "Shuffle", onShuffle, size = 38.dp, iconSize = 18.dp, highlighted = shuffleOn)
+                    LiquidGlassIconButton(Icons.Default.SkipPrevious, "Previous", onPrev, size = 42.dp, iconSize = 22.dp)
+                    LiquidGlassIconButton(
+                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        "Play/Pause",
+                        onPlayPause,
+                        size = 54.dp,
+                        iconSize = 28.dp,
+                        highlighted = true
+                    )
+                    LiquidGlassIconButton(Icons.Default.SkipNext, "Next", onNext, size = 42.dp, iconSize = 22.dp)
+                    LiquidGlassIconButton(
+                        if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                        "Repeat",
+                        onRepeat,
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        highlighted = repeatMode != Player.REPEAT_MODE_OFF
+                    )
                 }
-
-                Text(formatTime(durationMs), style = MaterialTheme.typography.labelSmall)
+                Text(formatTime(durationMs), color = Color.White.copy(0.7f), fontSize = 11.sp)
             }
         }
     }
 }
 
 private fun LocalSong.toMediaItem(): MediaItem =
-    MediaItem.Builder()
-        .setUri(uri)
-        .setMediaId(id.toString())
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(title)
-                .setArtist(artist)
-                .build()
-        )
-        .build()
+    MediaItem.Builder().setUri(uri).setMediaId(id.toString())
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).build()).build()
 
 private fun scanDeviceMusic(context: Context): List<LocalSong> {
-    val result = mutableListOf<LocalSong>()
-    val columns = arrayOf(
-        MediaStore.Audio.Media._ID,
-        MediaStore.Audio.Media.TITLE,
-        MediaStore.Audio.Media.ARTIST,
-        MediaStore.Audio.Media.DURATION
-    )
-
-    val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 5000"
-    val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
-
-    context.contentResolver.query(
-        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-        columns,
-        selection,
-        null,
-        sortOrder
-    )?.use { cursor ->
-        val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-        val titleIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-        val artistIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-        val durationIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-
-        while (cursor.moveToNext()) {
-            val id = cursor.getLong(idIndex)
-            val title = cursor.getString(titleIndex) ?: "Unknown Title"
-            val rawArtist = cursor.getString(artistIndex)
-            val artist = if (rawArtist.isNullOrBlank() || rawArtist == "<unknown>") {
-                "Unknown Artist"
-            } else {
-                rawArtist
-            }
-            val duration = cursor.getLong(durationIndex).coerceAtLeast(0L)
-            val contentUri = ContentUris.withAppendedId(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                id
+    val list = mutableListOf<LocalSong>()
+    val cols = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION)
+    val sel = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 5000"
+    context.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cols, sel, null, "${MediaStore.Audio.Media.TITLE} ASC")?.use { c ->
+        val idI = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+        val tI = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+        val aI = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+        val dI = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+        while (c.moveToNext()) {
+            val id = c.getLong(idI)
+            val rawA = c.getString(aI)
+            list.add(
+                LocalSong(
+                    id = id,
+                    title = c.getString(tI) ?: "Unknown Title",
+                    artist = if (rawA.isNullOrBlank() || rawA == "<unknown>") "Unknown Artist" else rawA,
+                    durationMs = c.getLong(dI).coerceAtLeast(0L),
+                    uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+                )
             )
-            result.add(LocalSong(id, title, artist, duration, contentUri))
         }
     }
-    return result
+    return list
 }
 
 private fun formatTime(ms: Long): String {
-    val totalSeconds = (ms / 1000).coerceAtLeast(0)
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
+    val s = (ms / 1000).coerceAtLeast(0)
+    return String.format(Locale.getDefault(), "%d:%02d", s / 60, s % 60)
 }
