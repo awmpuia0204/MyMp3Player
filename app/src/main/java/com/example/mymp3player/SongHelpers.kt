@@ -1,10 +1,13 @@
 package com.example.mymp3player
 
+import android.content.ClipData
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
+import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,6 +102,23 @@ fun renameAudioFile(context: Context, song: LocalSong, newBaseName: String): Boo
         put(MediaStore.Audio.Media.TITLE, clean)
     }
     return context.contentResolver.update(song.uri, values, null, null) > 0
+}
+
+fun shareAudioFile(context: Context, song: LocalSong) {
+    val mimeType = context.contentResolver.getType(song.uri) ?: "audio/*"
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = mimeType
+        putExtra(Intent.EXTRA_STREAM, song.uri)
+        putExtra(Intent.EXTRA_TITLE, song.title)
+        clipData = ClipData.newRawUri(song.title, song.uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    val chooser = Intent.createChooser(sendIntent, "Share \"${song.title}\"")
+    runCatching {
+        context.startActivity(chooser)
+    }.onFailure {
+        Toast.makeText(context, "No app found to share audio", Toast.LENGTH_SHORT).show()
+    }
 }
 
 fun formatTime(ms: Long): String {
