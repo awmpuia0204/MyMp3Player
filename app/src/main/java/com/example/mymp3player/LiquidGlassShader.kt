@@ -33,23 +33,29 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 private const val LIQUID_GLASS_AGSL = """
 uniform shader content;
 uniform float2 resolution;
+uniform float2 boxCenter;
+uniform float2 boxHalfSize;
 uniform float cornerRadius;
 uniform float refractionPx;
-uniform float dispersionPx;
 uniform float bezelPx;
+uniform float magnify;
 uniform float4 tintColor;
+uniform float isDark;
 uniform float specularStrength;
 uniform float2 touchPos;
 uniform float press;
@@ -60,52 +66,74 @@ float sdRoundedBox(float2 p, float2 b, float r) {
 }
 
 half4 main(float2 fragCoord) {
-    float2 halfSize = resolution * 0.5;
-    float2 p = fragCoord - halfSize;
-    float r = min(cornerRadius, min(halfSize.x, halfSize.y));
+    float2 p = fragCoord - boxCenter;
+    float r = min(cornerRadius, min(boxHalfSize.x, boxHalfSize.y));
+    float d = sdRoundedBox(p, boxHalfSize, r);
 
-    float d = sdRoundedBox(p, halfSize, r);
+    float alpha = 1.0 - smoothstep(-0.75, 0.75, d);
+    if (alpha <= 0.001) {
+        return half4(0.0, 0.0, 0.0, 0.0);
+    }
+
     float eps = 1.5;
-    float dx = sdRoundedBox(p + float2(eps, 0.0), halfSize, r) - sdRoundedBox(p - float2(eps, 0.0), halfSize, r);
-    float dy = sdRoundedBox(p + float2(0.0, eps), halfSize, r) - sdRoundedBox(p - float2(0.0, eps), halfSize, r);
+    float dx = sdRoundedBox(p + float2(eps, 0.0), boxHalfSize, r) - sdRoundedBox(p - float2(eps, 0.0), boxHalfSize, r);
+    float dy = sdRoundedBox(p + float2(0.0, eps), boxHalfSize, r) - sdRoundedBox(p - float2(0.0, eps), boxHalfSize, r);
     float2 grad = float2(dx, dy);
     float2 normal = grad / max(length(grad), 0.0001);
 
     float distFromEdge = max(-d, 0.0);
-    float bezel = min(min(halfSize.x, halfSize.y) * 0.72, bezelPx);
-    float edgeFactor = 1.0 - smoothstep(0.0, max(bezel, 1.0), distFromEdge);
-    float lensPower = edgeFactor * edgeFactor;
+    float bezel = min(min(boxHalfSize.x, boxHalfSize.y) * 0.88, max(bezelPx, 4.0));
+    float t = clamp(distFromEdge / bezel, 0.0, 1.0);
+    float u = 1.0 - t;
 
-    float2 refractOffset = -normal * lensPower * refractionPx * (1.0 + press * 0.35);
-    float2 dispOffset = -normal * lensPower * dispersionPx;
-    float2 minUv = float2(1.0);
-    float2 maxUv = max(resolution - float2(1.0), float2(2.0));
+    // Snell's-law refraction through convex glass dome (IOR ~1.50)
+    float tilt = u * 0.90;
+    float nz = sqrt(max(1.0 - tilt * tilt, 0.02));
+    float3 surfN = normalize(float3(normal.x * tilt, normal.y * tilt, nz));
+    float3 refracted = refract(float3(0.0, 0.0, -1.0), surfN, 1.0 / 1.50);
+    float2 snellShift = refracted.xy / max(-refracted.z, 0.25);
 
-    half4 cR = content.eval(clamp(fragCoord + refractOffset + dispOffset, minUv, maxUv));
-    half4 cG = content.eval(clamp(fragCoord + refractOffset, minUv, maxUv));
-    half4 cB = content.eval(clamp(fragCoord + refractOffset - dispOffset, minUv, maxUv));
+    // Gentle center magnification + steep edge curl
+    float2 centerPull = -p * (magnify * (1.0 - t * 0.22));
+    float2 sampleOffset = snellShift * refractionPx * (1.0 + press * 0.30) + centerPull;
 
-    float3 col = float3(cR.r, cG.g, cB.b);
-    float luma = dot(col, float3(0.299, 0.587, 0.114));
-    col = mix(float3(luma), col, 1.32);
+    float2 minUv = float2(1.0, 1.0);
+    float2 maxUv = max(resolution - float2(1.0, 1.0), float2(2.0, 2.0));
+    float2 uv = clamp(fragCoord + sampleOffset, minUv, maxUv);
+
+    half4 raw = content.eval(uv);
+    float3 col = float3(raw.r, raw.g, raw.b);
+
+    // Pure neutral tint & subtle inner bevel thickness
     col = mix(col, tintColor.rgb, tintColor.a);
+    float innerBevel = (1.0 - smoothstep(1.5, 9.0, distFromEdge)) * smoothstep(0.0, 2.5, distFromEdge);
+    float bevelShade = mix(0.09, 0.16, isDark);
+    col = col * (1.0 - innerBevel * bevelShade);
 
+    // Crisp rim outline on Light mode so glass stays legible on white
+    float lightLip = (1.0 - smoothstep(0.0, 1.5, distFromEdge)) * (1.0 - isDark) * 0.12;
+    col = col * (1.0 - lightLip);
+
+    // Directional Fresnel specular + opposite-side caustic bounce
     float2 lightDir = normalize(float2(-0.55, -0.83));
     float ndl = max(dot(normal, lightDir), 0.0);
-    float specKey = ndl * ndl * ndl * ndl;
     float ndlB = max(dot(normal, -lightDir), 0.0);
-    float specBounce = ndlB * ndlB * ndlB * ndlB;
+    float specKey = ndl * ndl * ndl * ndl;
+    float specBounce = ndlB * ndlB * ndlB;
 
-    float rimThin = 1.0 - smoothstep(0.0, 2.2, distFromEdge);
-    float rimGlow = 1.0 - smoothstep(0.0, 14.0, distFromEdge);
-    float sheen = rimThin * (0.45 + 0.55 * specKey + 0.35 * specBounce) + rimGlow * 0.16 * specKey;
+    float rimCrisp = 1.0 - smoothstep(0.0, 1.8, distFromEdge);
+    float rimGlow = 1.0 - smoothstep(0.0, 12.0, distFromEdge);
+    float caustic = (1.0 - smoothstep(2.0, bezel * 0.85, distFromEdge)) * specBounce * 0.16;
+    float sheen = rimCrisp * (0.42 + 0.58 * specKey + 0.30 * specBounce) + rimGlow * 0.14 * specKey + caustic;
 
-    float td = length(fragCoord - touchPos) / max(resolution.y * 0.95, 60.0);
+    // Touch-tracked white specular flare
+    float td = length(fragCoord - touchPos) / max(boxHalfSize.y * 1.9, 60.0);
     float touchGlow = clamp(1.0 - td, 0.0, 1.0);
-    touchGlow = touchGlow * touchGlow * press * 0.28;
+    touchGlow = touchGlow * touchGlow * press * 0.24;
 
     col = clamp(col + float3(sheen * specularStrength + touchGlow), float3(0.0), float3(1.0));
-    return half4(col.r, col.g, col.b, 1.0);
+    float3 premul = col * alpha;
+    return half4(premul.r, premul.g, premul.b, alpha);
 }
 """
 
@@ -126,13 +154,14 @@ fun FloatingLiquidGlass(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 28.dp,
     pill: Boolean = false,
-    blurRadius: Dp = 16.dp,
-    refraction: Dp = 20.dp,
-    dispersion: Dp = 3.5.dp,
-    bezel: Dp = 28.dp,
-    tintAlpha: Float = 0.12f,
+    blurRadius: Dp = 4.dp,
+    refraction: Dp = 32.dp,
+    dispersion: Dp = 0.dp,
+    bezel: Dp = 26.dp,
+    tintAlpha: Float = 0.08f,
     elevation: Dp = 14.dp,
     highlighted: Boolean = false,
+    magnify: Float = 0.055f,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -161,24 +190,30 @@ fun FloatingLiquidGlass(
     val shaderObj: Any? = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) RuntimeShader(LIQUID_GLASS_AGSL) else null
     }
+    val useAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shaderObj != null
+    val padPx = if (useAgsl) with(density) { 18.dp.toPx() } else 0f
+    val padInt = padPx.roundToInt().coerceAtLeast(0)
 
+    // Pure monochrome tint — zero blue or purple
     val tintColor = when {
-        highlighted -> palette.accent
-        palette.isDark -> Color(0xFFDBEAFE)
+        highlighted && palette.isDark -> Color.White
+        palette.isDark -> Color(0xFF141414)
         else -> Color.White
     }
     val effectiveTintAlpha = when {
-        highlighted && palette.isDark -> (tintAlpha + 0.10f).coerceAtMost(0.45f)
-        highlighted -> (tintAlpha + 0.16f).coerceAtMost(0.55f)
-        palette.isDark -> tintAlpha
-        else -> (tintAlpha + 0.24f).coerceAtMost(0.52f)
+        highlighted && palette.isDark -> 0.14f
+        highlighted -> 0.34f
+        palette.isDark -> tintAlpha.coerceAtMost(0.16f)
+        else -> (tintAlpha + 0.16f).coerceAtMost(0.36f)
     }
+    // Keep blur very light so underlying text stays crisp enough to visibly bend
+    val effectiveBlur = (blurRadius * 0.25f).coerceIn(2.dp, 5.5.dp)
 
-    val rimBrush = Brush.linearGradient(
+    val fallbackRim = Brush.linearGradient(
         listOf(
             if (highlighted || fingerDown) palette.accent.copy(alpha = 0.85f) else palette.borderTop,
-            Color.White.copy(alpha = if (palette.isDark) 0.08f else 0.25f),
-            palette.borderBottom.copy(alpha = (palette.borderBottom.alpha + pressAmt * 0.35f).coerceAtMost(0.9f))
+            palette.glassBase.copy(alpha = if (palette.isDark) 0.10f else 0.30f),
+            palette.borderBottom
         )
     )
 
@@ -202,8 +237,8 @@ fun FloatingLiquidGlass(
                 elevation = elevation,
                 shape = shape,
                 clip = false,
-                ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.45f else 0.16f),
-                spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.50f else 0.18f)
+                ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.55f else 0.14f),
+                spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.60f else 0.16f)
             )
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -213,11 +248,7 @@ fun FloatingLiquidGlass(
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val active = event.changes.firstOrNull { it.pressed }
-                        if (active != null) {
-                            touchPos = active.position
-                        } else {
-                            break
-                        }
+                        if (active != null) touchPos = active.position else break
                     }
                     fingerDown = false
                 }
@@ -228,25 +259,42 @@ fun FloatingLiquidGlass(
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    .layout { measurable, constraints ->
+                        val targetW = constraints.maxWidth.coerceAtLeast(0)
+                        val targetH = constraints.maxHeight.coerceAtLeast(0)
+                        val expanded = Constraints.fixed(
+                            (targetW + padInt * 2).coerceAtLeast(1),
+                            (targetH + padInt * 2).coerceAtLeast(1)
+                        )
+                        val placeable = measurable.measure(expanded)
+                        layout(targetW, targetH) {
+                            placeable.place(-padInt, -padInt)
+                        }
+                    }
                     .graphicsLayer {
                         clip = true
-                        this.shape = shape
+                        if (!useAgsl) this.shape = shape
                         val w = boxSize.width.toFloat()
                         val h = boxSize.height.toFloat()
                         if (w > 2f && h > 2f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            val blurPx = with(density) { blurRadius.toPx() }.coerceAtLeast(1f)
+                            val blurPx = with(density) { effectiveBlur.toPx() }.coerceAtLeast(1f)
                             val blurFx = RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
-                            renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shaderObj != null) {
+                            renderEffect = if (useAgsl) {
                                 val rs = shaderObj as RuntimeShader
+                                val fullW = w + padInt * 2f
+                                val fullH = h + padInt * 2f
                                 val cornerPx = if (pill) minOf(w, h) * 0.5f else with(density) { cornerRadius.toPx() }.coerceAtMost(minOf(w, h) * 0.5f)
-                                rs.setFloatUniform("resolution", w, h)
+                                rs.setFloatUniform("resolution", fullW, fullH)
+                                rs.setFloatUniform("boxCenter", fullW * 0.5f, fullH * 0.5f)
+                                rs.setFloatUniform("boxHalfSize", w * 0.5f, h * 0.5f)
                                 rs.setFloatUniform("cornerRadius", cornerPx)
                                 rs.setFloatUniform("refractionPx", with(density) { refraction.toPx() })
-                                rs.setFloatUniform("dispersionPx", with(density) { dispersion.toPx() })
                                 rs.setFloatUniform("bezelPx", with(density) { bezel.toPx() }.coerceAtLeast(4f))
+                                rs.setFloatUniform("magnify", magnify)
                                 rs.setFloatUniform("tintColor", tintColor.red, tintColor.green, tintColor.blue, effectiveTintAlpha)
-                                rs.setFloatUniform("specularStrength", if (palette.isDark) 0.52f else 0.72f)
-                                rs.setFloatUniform("touchPos", touchPos.x, touchPos.y)
+                                rs.setFloatUniform("isDark", if (palette.isDark) 1.0f else 0.0f)
+                                rs.setFloatUniform("specularStrength", if (palette.isDark) 0.62f else 0.78f)
+                                rs.setFloatUniform("touchPos", touchPos.x + padInt, touchPos.y + padInt)
                                 rs.setFloatUniform("press", pressAmt)
                                 val lensFx = RenderEffect.createRuntimeShaderEffect(rs, "content")
                                 RenderEffect.createChainEffect(lensFx, blurFx).asComposeRenderEffect()
@@ -258,13 +306,16 @@ fun FloatingLiquidGlass(
                         }
                     }
                     .drawBehind {
-                        val relX = posInRoot.x - backdrop.origin.x
-                        val relY = posInRoot.y - backdrop.origin.y
+                        val relX = (posInRoot.x - padInt) - backdrop.origin.x
+                        val relY = (posInRoot.y - padInt) - backdrop.origin.y
                         translate(left = -relX, top = -relY) {
                             drawLayer(backdrop.layer)
                         }
                     }
-                    .border(width = if (fingerDown) 1.3.dp else 0.9.dp, brush = rimBrush, shape = shape)
+                    .then(
+                        if (!useAgsl) Modifier.border(width = if (fingerDown) 1.3.dp else 0.9.dp, brush = fallbackRim, shape = shape)
+                        else Modifier
+                    )
             )
         } else {
             Box(
@@ -272,7 +323,7 @@ fun FloatingLiquidGlass(
                     .matchParentSize()
                     .clip(shape)
                     .background(tintColor.copy(alpha = effectiveTintAlpha + 0.14f))
-                    .border(width = 1.dp, brush = rimBrush, shape = shape)
+                    .border(width = 1.dp, brush = fallbackRim, shape = shape)
             )
         }
 
