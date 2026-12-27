@@ -42,12 +42,13 @@ fun FloatingTopBar(
     FloatingLiquidGlass(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 26.dp,
-        blurRadius = 18.dp,
-        refraction = 16.dp,
-        dispersion = 2.8.dp,
-        bezel = 22.dp,
-        tintAlpha = 0.10f,
-        elevation = 10.dp
+        blurRadius = 12.dp,
+        refraction = 30.dp,
+        dispersion = 0.dp,
+        bezel = 24.dp,
+        tintAlpha = 0.08f,
+        elevation = 10.dp,
+        magnify = 0.05f
     ) {
         Row(
             modifier = Modifier
@@ -116,13 +117,14 @@ fun FloatingSelectionTopBar(
     FloatingLiquidGlass(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 26.dp,
-        blurRadius = 18.dp,
-        refraction = 18.dp,
-        dispersion = 3.dp,
-        bezel = 22.dp,
-        tintAlpha = 0.14f,
+        blurRadius = 12.dp,
+        refraction = 32.dp,
+        dispersion = 0.dp,
+        bezel = 24.dp,
+        tintAlpha = 0.12f,
         elevation = 12.dp,
-        highlighted = true
+        highlighted = true,
+        magnify = 0.055f
     ) {
         Row(
             modifier = Modifier
@@ -169,12 +171,13 @@ fun FloatingSelectionActionBar(
     FloatingLiquidGlass(
         modifier = Modifier.fillMaxWidth(),
         pill = true,
-        blurRadius = 20.dp,
-        refraction = 22.dp,
-        dispersion = 3.5.dp,
+        blurRadius = 12.dp,
+        refraction = 34.dp,
+        dispersion = 0.dp,
         bezel = 26.dp,
-        tintAlpha = 0.12f,
-        elevation = 16.dp
+        tintAlpha = 0.10f,
+        elevation = 16.dp,
+        magnify = 0.06f
     ) {
         Row(
             modifier = Modifier
@@ -268,13 +271,14 @@ private fun FloatingNavItem(
     FloatingLiquidGlass(
         modifier = modifier,
         pill = true,
-        blurRadius = 20.dp,
-        refraction = 22.dp,
-        dispersion = 3.5.dp,
-        bezel = 24.dp,
-        tintAlpha = if (selected) 0.16f else 0.09f,
+        blurRadius = 12.dp,
+        refraction = 34.dp,
+        dispersion = 0.dp,
+        bezel = 26.dp,
+        tintAlpha = if (selected) 0.14f else 0.07f,
         elevation = 14.dp,
         highlighted = selected,
+        magnify = 0.06f,
         onClick = onClick
     ) {
         Row(
@@ -324,12 +328,13 @@ fun FloatingLiquidGlassPlayerBar(
     FloatingLiquidGlass(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 30.dp,
-        blurRadius = 22.dp,
-        refraction = 22.dp,
-        dispersion = 3.8.dp,
+        blurRadius = 14.dp,
+        refraction = 36.dp,
+        dispersion = 0.dp,
         bezel = 30.dp,
-        tintAlpha = 0.11f,
+        tintAlpha = 0.09f,
         elevation = 18.dp,
+        magnify = 0.065f,
         onClick = onExpand
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
