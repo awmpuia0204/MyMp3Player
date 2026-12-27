@@ -125,6 +125,35 @@ fun toggleSongInPlaylist(context: Context, current: List<UserPlaylist>, playlist
     return updated
 }
 
+fun addSongsToPlaylist(context: Context, current: List<UserPlaylist>, playlistId: String, songIds: Set<Long>): List<UserPlaylist> {
+    if (songIds.isEmpty()) return current
+    val updated = current.map { pl ->
+        if (pl.id != playlistId) pl
+        else pl.copy(songIds = (pl.songIds + songIds).distinct())
+    }
+    savePlaylists(context, updated)
+    return updated
+}
+
+fun removeSongsFromPlaylist(context: Context, current: List<UserPlaylist>, playlistId: String, songIds: Set<Long>): List<UserPlaylist> {
+    if (songIds.isEmpty()) return current
+    val updated = current.map { pl ->
+        if (pl.id != playlistId) pl
+        else pl.copy(songIds = pl.songIds.filterNot { it in songIds })
+    }
+    savePlaylists(context, updated)
+    return updated
+}
+
+fun pruneDeletedFromPlaylists(context: Context, current: List<UserPlaylist>, deletedIds: Set<Long>): List<UserPlaylist> {
+    if (deletedIds.isEmpty()) return current
+    val updated = current.map { pl ->
+        pl.copy(songIds = pl.songIds.filterNot { it in deletedIds })
+    }
+    savePlaylists(context, updated)
+    return updated
+}
+
 fun savePlaylistCover(context: Context, current: List<UserPlaylist>, playlistId: String, uri: Uri): List<UserPlaylist> {
     val path = runCatching {
         context.contentResolver.openInputStream(uri)?.use { input ->
