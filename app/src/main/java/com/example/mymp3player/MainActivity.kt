@@ -109,7 +109,7 @@ fun Mp3PlayerScreen(themeMode: AppThemeMode, onCycleTheme: () -> Unit) {
 
     // Navigation: 0 = Songs, 1 = Library
     var activeTab by remember { mutableIntStateOf(0) }
-    var openPlaylistId by remember { mutableStateOf<String?>(null) } // null = library root, "LIKED", or playlist.id
+    var openPlaylistId by remember { mutableStateOf<String?>(null) }
 
     var favoriteIds by remember { mutableStateOf(loadFavorites(context)) }
     var playlists by remember { mutableStateOf(loadPlaylists(context)) }
@@ -121,6 +121,7 @@ fun Mp3PlayerScreen(themeMode: AppThemeMode, onCycleTheme: () -> Unit) {
 
     var showExpandedPlayer by remember { mutableStateOf(false) }
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var actionSheetSong by remember { mutableStateOf<LocalSong?>(null) }
     var infoSong by remember { mutableStateOf<LocalSong?>(null) }
     var renameSong by remember { mutableStateOf<LocalSong?>(null) }
     var pendingRename by remember { mutableStateOf<Pair<LocalSong, String>?>(null) }
@@ -357,23 +358,23 @@ fun Mp3PlayerScreen(themeMode: AppThemeMode, onCycleTheme: () -> Unit) {
                                     onClick = {
                                         val idx = visibleSongs.indexOfFirst { it.id == song.id }
                                         if (idx >= 0) setQueueAndPlay(visibleSongs, idx)
-                                    }
+                                    },
+                                    onLongClick = { actionSheetSong = song }
                                 ) {
-                                    Row(modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Default.MusicNote, null, tint = if (active) palette.accent else palette.textSecondary, modifier = Modifier.size(20.dp))
                                         Spacer(Modifier.width(10.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(song.title, color = if (active) palette.accent else palette.textPrimary, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text("${song.artist} · ${formatSize(song.sizeBytes)}", color = palette.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
+                                        Spacer(Modifier.width(8.dp))
                                         Text(formatTime(song.durationMs), color = palette.textSecondary, fontSize = 11.sp)
-                                        IconButton(onClick = { favoriteIds = toggleFavorite(context, favoriteIds, song.id) }, modifier = Modifier.size(32.dp)) {
-                                            Icon(if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (isFav) Color(0xFFFF6B8A) else palette.textSecondary, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        IconButton(onClick = { favoriteIds = toggleFavorite(context, favoriteIds, song.id) }, modifier = Modifier.size(34.dp)) {
+                                            Icon(if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (isFav) Color(0xFFFF6B8A) else palette.textSecondary, modifier = Modifier.size(18.dp))
                                         }
-                                        IconButton(onClick = { infoSong = song }, modifier = Modifier.size(32.dp)) {
-                                            Icon(Icons.Default.MoreVert, "Options", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
-                                        }
-                                    }
+                                                                            }
                                 }
                             }
                         }
@@ -397,7 +398,8 @@ fun Mp3PlayerScreen(themeMode: AppThemeMode, onCycleTheme: () -> Unit) {
                             onPlayAll = { shuf -> setQueueAndPlay(likedSongs, 0, shuf) },
                             onPlaySong = { s -> setQueueAndPlay(likedSongs, likedSongs.indexOfFirst { it.id == s.id }) },
                             onToggleFavorite = { favoriteIds = toggleFavorite(context, favoriteIds, it) },
-                            onOpenInfo = { infoSong = it }, onAddSongs = {}, onRenamePlaylist = {}, onDeletePlaylist = {}
+                            onLongPressSong = { actionSheetSong = it },
+                            onAddSongs = {}, onRenamePlaylist = {}, onDeletePlaylist = {}
                         )
                     } else if (openPl != null) {
                         val plSongs = remember(songs, openPl.songIds) { songs.filter { it.id in openPl.songIds } }
@@ -409,7 +411,7 @@ fun Mp3PlayerScreen(themeMode: AppThemeMode, onCycleTheme: () -> Unit) {
                             onPlayAll = { shuf -> setQueueAndPlay(plSongs, 0, shuf) },
                             onPlaySong = { s -> setQueueAndPlay(plSongs, plSongs.indexOfFirst { it.id == s.id }) },
                             onToggleFavorite = { favoriteIds = toggleFavorite(context, favoriteIds, it) },
-                            onOpenInfo = { infoSong = it },
+                            onLongPressSong = { actionSheetSong = it },
                             onAddSongs = { bulkAddPlaylistId = openPl.id },
                             onRenamePlaylist = { renamePlaylistTarget = openPl },
                             onDeletePlaylist = {
@@ -468,6 +470,17 @@ fun Mp3PlayerScreen(themeMode: AppThemeMode, onCycleTheme: () -> Unit) {
     }
 
     // Dialogs & Sheets
+    actionSheetSong?.let { song ->
+        SongActionsSheet(
+            song = song,
+            onDismiss = { actionSheetSong = null },
+            onAddToPlaylist = { songPlaylistDialogTarget = song; actionSheetSong = null },
+            onShare = { actionSheetSong = null; shareAudioFile(context, song) },
+            onRename = { renameSong = song; actionSheetSong = null },
+            onShowInfo = { infoSong = song; actionSheetSong = null }
+        )
+    }
+
     if (showExpandedPlayer && activeSong != null && controller != null) {
         ExpandedNowPlayingSheet(
             song = activeSong, isPlaying = isPlaying, isFavorite = activeSong.id in favoriteIds,
@@ -550,15 +563,14 @@ fun Mp3PlayerScreen(themeMode: AppThemeMode, onCycleTheme: () -> Unit) {
     infoSong?.let { song ->
         AlertDialog(
             onDismissRequest = { infoSong = null },
-            title = { Text("Audio Options", maxLines = 1) },
+            title = { Text("File Info", maxLines = 1) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Name: ${song.displayName}")
+                    Text("Artist: ${song.artist}")
                     Text("Size: ${formatSize(song.sizeBytes)} · ${formatTime(song.durationMs)}")
                     Text("Date: ${formatDate(song.dateAddedSec)}")
                     Text("Folder: ${song.relativePath}")
-                    Spacer(Modifier.height(6.dp))
-                    Button(onClick = { songPlaylistDialogTarget = song; infoSong = null }, modifier = Modifier.fillMaxWidth()) { Text("Add / Remove Playlist") }
                 }
             },
             confirmButton = { TextButton(onClick = { renameSong = song; infoSong = null }) { Text("Rename") } },
@@ -624,3 +636,5 @@ private fun LiquidGlassPlayerBar(
         }
     }
 }
+
+     
