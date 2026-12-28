@@ -653,8 +653,8 @@ fun Mp3PlayerScreen(themeMode: AppThemeMode, onCycleTheme: () -> Unit) {
             onDismissRequest = { renameSong = null },
             title = { Text("Rename Audio") },
             text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, label = { Text("New file name") }) },
-            confirmButton = { TextButton(onClick = { tryRename(song, text); renameSong = null }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { renameSong = null }) { Text("Cancel") } }
+            confirmButton = { TextButton(onClick = { infoSong = null }) { Text("Close") } }
+                        
         )
     }
 }
